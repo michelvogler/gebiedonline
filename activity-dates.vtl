@@ -1,9 +1,20 @@
 #macro(activityDates $event)
   #set($recurrences = $event.find("recurrences").getMembers())
-  #foreach($recurrence in $recurrences.values())
-    #set($start = $recurrence.find("start_utc").get("date"))
-    #set($end = $recurrence.find("end_utc").get("date"))
-    <li>Start: $start End: $end</li>
+  #if($recurrences)
+    <ul>
+    #foreach($recurrence in $recurrences.values())
+      #set($inverse = $recurrence.get("inverse"))
+      #if($inverse == 0 || $inverse == "0")
+        #set($start = $recurrence.find("start_utc").get("date"))
+        #set($end = $recurrence.find("end_utc").get("date"))
+        #set($start = $engine.getStringOps().replaceFirst($start, ':00.000000', ''))
+        #set($end = $engine.getStringOps().replaceFirst($end, ':00.000000', ''))
+        <li>Start: $start End: $end</li>
+      #end
+    #end
+    </ul>
+  #else
+    <p>No dates found.</p>
   #end
 #end
 
