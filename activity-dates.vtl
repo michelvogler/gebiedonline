@@ -18,7 +18,7 @@
         #set($pattern = -1)
         #foreach($day in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])
           #set($value = $recurrence.get($day))
-          #if($value != null)
+          #if($value)
             #set($weekday = $day)
             #set($pattern = $value)
           #end
