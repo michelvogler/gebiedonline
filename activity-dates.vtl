@@ -1,5 +1,5 @@
 #macro(activityDates $event)
-  #set($converter = $application.getTechnicalStringConverter())
+  #set($stringOps = $engine.getStringOps())
   #set($weekdayNumbers = $engine.newMap())
   $weekdayNumbers.putVoid('monday', 1)
   $weekdayNumbers.putVoid('tuesday', 2)
@@ -24,56 +24,35 @@
           #end
         #end
         #if($weekday != "")
-          #set($startText = $recurrence.find("start_utc").get("date"))
-          #set($endText = $recurrence.find("end_utc").get("date"))
-          #set($recurrenceEndText = $recurrence.find("end_recurrence_utc").get("date"))
-          #set($startText = $engine.getStringOps().replaceFirst($startText, ':00.000000', ''))
-          #set($endText = $engine.getStringOps().replaceFirst($endText, ':00.000000', ''))
-          #set($recurrenceEndText = $engine.getStringOps().replaceFirst($recurrenceEndText, ':00.000000', ''))
-          #set($start = $converter.stringToDate($startText, 'yyyy-MM-dd HH:mm'))
-          #set($end = $converter.stringToDate($endText, 'yyyy-MM-dd HH:mm'))
-          #set($recurrenceEnd = $converter.stringToDate($recurrenceEndText, 'yyyy-MM-dd HH:mm'))
-          #set($duration = $end.getTime() - $start.getTime())
-          #set($startDayText = $converter.dateToString($start, 'yyyy-MM-dd'))
-          #set($startDay = $converter.stringToDate($startDayText, 'yyyy-MM-dd'))
-          #set($endDayText = $converter.dateToString($recurrenceEnd, 'yyyy-MM-dd'))
-          #set($endDay = $converter.stringToDate($endDayText, 'yyyy-MM-dd'))
-          #set($millisBetween = $endDay.getTime() - $startDay.getTime())
-          #set($daysBetween = (($millisBetween + 43200000) / 86400000).intValue())
-          #set($weekdayNumber = $weekdayNumbers.get($weekday).toString())
+          #set($startText = $stringOps.replaceAll($recurrence.find("start_utc").get("date"), ':00.000000', ''))
+          #set($endText = $stringOps.replaceAll($recurrence.find("end_utc").get("date"), ':00.000000', ''))
+          #set($endRecurrenceText = $stringOps.replaceAll($recurrence.find("end_recurrence_utc").get("date"), ':00.000000', ''))
+          #set($start = $stringOps.stringToDate($startText, 'yyyy-MM-dd HH:mm'))
+          #set($end = $stringOps.stringToDate($endText, 'yyyy-MM-dd HH:mm'))
+          #set($endRecurrence = $stringOps.stringToDate($endRecurrenceText, 'yyyy-MM-dd HH:mm'))
+          #set($numberOfDays = $endRecurrence.getDiffInDays($start))
+          #set($weekdayNumber = $weekdayNumbers.get($weekday))
           #set($patternString = $pattern.toString())
-          #set($previousDay = "")
-          #foreach($dayOffset in [0..$daysBetween])
-            #set($current = $start.clone())
-            $current.setTime($start.getTime() + ($dayOffset * 86400000))
-            #set($currentDay = $converter.dateToString($current, 'yyyy-MM-dd'))
-            #if($currentDay != $previousDay)
-              #set($currentWeekday = $converter.dateToString($current, 'u'))
+          #foreach($dayOffset in [0..$numberOfDays])
+            #set($date = $start.addDays($dayOffset))
+            #if($date.getDayOfWeek() == $weekdayNumber)
               #set($include = false)
-              #if($currentWeekday == $weekdayNumber)
-                #if($patternString == "0")
+              #if($patternString == "0")
+                #set($include = true)
+              #elseif($patternString == "5")
+                #if($date.addDays(7).getMonth() != $date.getMonth())
                   #set($include = true)
-                #elseif($patternString == "5")
-                  #set($nextWeek = $current.clone())
-                  $nextWeek.setTime($current.getTime() + 604800000)
-                  #set($currentMonth = $converter.dateToString($current, 'M'))
-                  #set($nextMonth = $converter.dateToString($nextWeek, 'M'))
-                  #if($currentMonth != $nextMonth)
-                    #set($include = true)
-                  #end
-                #else
-                  #set($ordinal = $converter.dateToString($current, 'F'))
-                  #if($ordinal == $patternString)
-                    #set($include = true)
-                  #end
+                #end
+              #else
+                #if($date.format('F') == $patternString)
+                  #set($include = true)
                 #end
               #end
               #if($include)
-                #set($occurrenceEnd = $current.clone())
-                $occurrenceEnd.setTime($current.getTime() + $duration)
-                <li>Start: $converter.dateToString($current, 'yyyy-MM-dd HH:mm') End: $converter.dateToString($occurrenceEnd, 'yyyy-MM-dd HH:mm')</li>
+                #set($occurrenceStart = $date.getDateWithTimeFrom($start))
+                #set($occurrenceEnd = $date.getDateWithTimeFrom($end))
+                <li>Start: $occurrenceStart.format() End: $occurrenceEnd.format()</li>
               #end
-              #set($previousDay = $currentDay)
             #end
           #end
         #end
