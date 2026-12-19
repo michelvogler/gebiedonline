@@ -1,0 +1,10 @@
+#macro(activityDates $event)
+  #set($recurrences = $event.find("recurrences").getMembers())
+  #foreach($recurrence in $recurrences.values())
+    #set($start = $recurrence.find("start_utc").get("date"))
+    #set($end = $recurrence.find("end_utc").get("date"))
+    <li>Start: $start End: $end</li>
+  #end
+#end
+
+#activityDates($event)
