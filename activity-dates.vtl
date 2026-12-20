@@ -1,10 +1,119 @@
 #macro(activityDates $event)
-  #set($recurrences = $event.find("recurrences").getMembers())
-  #foreach($recurrence in $recurrences.values())
-    #set($start = $recurrence.find("start_utc").get("date"))
-    #set($end = $recurrence.find("end_utc").get("date"))
-    <li>Start: $start End: $end</li>
-  #end
+	## List all occurrence dates for an event, excluding inverse recurrences.
+	#set($stringOps = $engine.getStringOps())
+
+	## Crossmarx numbers weekdays from Monday = 1 to Sunday = 7.
+	#set($weekdayNumbers = $engine.newMap())
+	$weekdayNumbers.putVoid('monday', 1)
+	$weekdayNumbers.putVoid('tuesday', 2)
+	$weekdayNumbers.putVoid('wednesday', 3)
+	$weekdayNumbers.putVoid('thursday', 4)
+	$weekdayNumbers.putVoid('friday', 5)
+	$weekdayNumbers.putVoid('saturday', 6)
+	$weekdayNumbers.putVoid('sunday', 7)
+
+	#set($recurrences = $event.find("recurrences").getMembers())
+
+	## Collect every date covered by an inverse recurrence so it can be excluded.
+	#set($inverseDays = $engine.newSet())
+	#set($inverseRecurrences = $event.find("recurrences_inverse").getMembers())
+	#if($inverseRecurrences)
+		#foreach($inverseRecurrence in $inverseRecurrences.values())
+			## Parse the inverse start and end dates.
+			#set($inverseStartText = $stringOps.replaceAll($inverseRecurrence.find("start_utc").get("date"), ':00.000000', ''))
+			#set($inverseEndText = $stringOps.replaceAll($inverseRecurrence.find("end_utc").get("date"), ':00.000000', ''))
+			#set($inverseStart = $stringOps.stringToDate($inverseStartText, 'yyyy-MM-dd HH:mm'))
+			#set($inverseEnd = $stringOps.stringToDate($inverseEndText, 'yyyy-MM-dd HH:mm'))
+			#if(!$inverseEnd.isBefore($inverseStart))
+				## Add each date in the inverse span to the exclusion set.
+				#set($inverseNumberOfDays = $inverseEnd.getDiffInDays($inverseStart))
+				#foreach($inverseDayOffset in [0..$inverseNumberOfDays])
+					#set($inverseDay = $inverseStart.addDays($inverseDayOffset))
+					#set($ignored = $inverseDays.add($inverseDay.format('yyyy-MM-dd')))
+				#end
+			#end
+		#end
+	#end
+
+	#if($recurrences)
+		#foreach($recurrence in $recurrences.values())
+			## Skip inverse recurrences.
+			#set($inverse = $recurrence.get("inverse"))
+			#if($inverse == 0 || $inverse == "0")
+				## Find the weekday field and its recurrence pattern.
+				## Pattern: 0 = weekly, 1 = first of month, ..., 5 = last of month.
+				#set($pattern = -1)
+				#foreach($day in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])
+					#set($value = $recurrence.get($day))
+					#if($value)
+						#set($weekday = $day)
+						#set($pattern = $value)
+					#end
+				#end
+				#if($weekday)
+					## Parse the start, end, and end-of-recurrence dates.
+					#set($startText = $stringOps.replaceAll($recurrence.find("start_utc").get("date"), ':00.000000', ''))
+					#set($endText = $stringOps.replaceAll($recurrence.find("end_utc").get("date"), ':00.000000', ''))
+					#set($endRecurrenceText = $stringOps.replaceAll($recurrence.find("end_recurrence_utc").get("date"), ':00.000000', ''))
+					#set($start = $stringOps.stringToDate($startText, 'yyyy-MM-dd HH:mm'))
+					#set($end = $stringOps.stringToDate($endText, 'yyyy-MM-dd HH:mm'))
+					#set($endRecurrence = $stringOps.stringToDate($endRecurrenceText, 'yyyy-MM-dd HH:mm'))
+					#set($numberOfDays = $endRecurrence.getDiffInDays($start))
+					#set($weekdayNumber = $weekdayNumbers.get($weekday))
+					#set($patternString = $pattern.toString())
+
+					## Describe the recurrence, for example "Every Wednesday".
+					#set($weekdayLabel = $stringOps.capitalize($weekday))
+					#if($patternString == "0")
+						#set($situation = "Every $weekdayLabel")
+					#elseif($patternString == "1")
+						#set($situation = "First $weekdayLabel of the month")
+					#elseif($patternString == "2")
+						#set($situation = "Second $weekdayLabel of the month")
+					#elseif($patternString == "3")
+						#set($situation = "Third $weekdayLabel of the month")
+					#elseif($patternString == "4")
+						#set($situation = "Fourth $weekdayLabel of the month")
+					#elseif($patternString == "5")
+						#set($situation = "Last $weekdayLabel of the month")
+					#else
+						#set($situation = "Recurring $weekdayLabel")
+					#end
+					<p>Situation: $situation, $start.format('HH:mm') to $end.format('HH:mm')</p>
+
+					## Check each date in the span and skip inverse dates.
+					<ul>
+					#foreach($dayOffset in [0..$numberOfDays])
+						#set($date = $start.addDays($dayOffset))
+						#if($date.getDayOfWeek() == $weekdayNumber)
+							## Include weekly dates, the requested monthly ordinal, or the last weekday of the month.
+							#set($include = false)
+							#if($patternString == "0")
+								#set($include = true)
+							#elseif($patternString == "5")
+								#if($date.addDays(7).getMonth() != $date.getMonth())
+									#set($include = true)
+								#end
+							#else
+								#if($date.format('F') == $patternString)
+									#set($include = true)
+								#end
+							#end
+							#if($include && !$inverseDays.contains($date.format('yyyy-MM-dd')))
+								## Combine the occurrence date with the start and end times.
+								#set($occurrenceStart = $date.getDateWithTimeFrom($start))
+								#set($occurrenceEnd = $date.getDateWithTimeFrom($end))
+								<li>Start: $occurrenceStart.format() End: $occurrenceEnd.format()</li>
+							#end
+						#end
+					#end
+					</ul>
+				#end
+			#end
+		#end
+	#else
+		<p>No dates found.</p>
+	#end
 #end
 
 #activityDates($event)
