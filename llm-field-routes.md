@@ -1,15 +1,14 @@
 # Composing Field Routes — Instructions for LLMs
 
-These instructions explain how to compose a **data field identifier** (including its optional **field route** and **functions**) in CrossmarX scripts. Follow the steps in order: first select the field, then define the route, and only then decide whether a function is needed.
+These instructions explain how to compose a **data field identifier** (including its optional **field route** and **functions**) in CrossmarX. Follow the steps in order: first select the field, then define the route, and only then decide whether a function is needed.
 
-Source: [Data field identifiers — CrossmarX Studio](https://studio.crossmarx.nl/webpage/281/data-field-identifiers) (Appendix A reference included; Appendices B and C are not relevant).
-
-Data field identifiers are most frequently used:
+Data field identifiers have three main uses:
 
 - as an argument for the methods **get** or **put** on a record;
-- in queries to define a result field, filter field, sort field or group field.
+- in queries to define a result field, filter field, sort field or group field;
+- in the **communication about the application definition**: a field route describes exactly how classes and fields are related to each other. Use field routes when explaining how the application is put together, and when communicating changes to the application definition (for example in blueprints, queries or documentation), so that the relations are described unambiguously.
 
-The examples below use Velocity syntax, but the data field identifiers are identical in other scripting languages.
+The examples show only the identifier itself, without a surrounding `record.get(...)` call; embed the identifier in the method or query where it is needed. Although the examples use Velocity syntax, the data field identifiers are identical in other scripting languages.
 
 ---
 
@@ -21,11 +20,11 @@ A field (and its class) can be identified in two ways:
    - **Important:** when the name of the field contains a dot (`.`), you **must** replace the dot by an underscore.
 2. **By ID.** Use the technical class ID and field ID from the blueprint instead of the names. IDs can be used everywhere names are used, also inside routes.
 
-Examples for a record of class **person**:
+Examples for the field **first name** in class **person**:
 
 ```
-$person.get('first name')    # exact blueprint name
-$person.get('first_name')    # special characters replaced by underscores
+first name
+first_name
 ```
 
 Most classes have extra standard fields, usable with these identifiers:
@@ -56,13 +55,13 @@ You may also use IDs: `class_id.field_id`.
 **Example — foreign record (many-to-one).** Class **order** has a relation to class **person**; **person** has a field **first name**:
 
 ```
-$order.get('person.first name')
+person.first name
 ```
 
 **Example — connected table (one-to-many).** Class **person** has a connected class **order**, and **order** has a field **date**:
 
 ```
-$person.get('order.order date')
+order.order date
 ```
 
 > **Important:** using a field in a connected class always results in a **list of values**, except when a function is used (see step 3).
@@ -93,10 +92,10 @@ Direction rules:
 - **`--<`** defines a **one-to-many** relation from the left-hand class to the right-hand class. The right-hand class holds the foreign key and is the connected class; the result is a list.
 - The class that **holds the foreign key** must be extended with the exact foreign key field within **square brackets**.
 
-**Example.** Instead of `$order.get('person.first name')`, the formal notation is:
+**Example.** The formal notation for `person.first name` when starting from an **order** record:
 
 ```
-$order.get('person.first name {order [Person] >-- person}')
+person.first name {order [Person] >-- person}
 ```
 
 Here **order** is the connected class holding foreign key field **Person**, and **person** is the foreign class.
@@ -104,22 +103,21 @@ Here **order** is the connected class holding foreign key field **Person**, and 
 **Example — chaining segments.** An **order line** is related to **order**, and **order** is related to **person**:
 
 ```
-$order_line.get('person.first name {order_line[Order] >-- order | order[Person] >-- person}')
+person.first name {order_line[Order] >-- order | order[Person] >-- person}
 ```
 
-The same examples in simple notation, written out formally:
+The same simple-notation examples, written out formally:
 
 ```
-$person.get('order.order date {person --< order[Person]}')
-$person.get('first(order.order date {person --< order[Person]})')
-$person.get('sum(order line.quantity {person --< order[Person] | order --< order line[Order]})')
+order.order date {person --< order[Person]}
+person.first name {order_line[Order] >-- order | order[Person] >-- person}
 ```
 
 **Self-relations.** The direction also works within one class. Suppose **person** has a field **Manager** pointing to another person:
 
 ```
-$person.get('first name {person >-- person}')   # first name of the person's manager
-$person.get('first name {person --< person}')   # list of first names of all persons managed by the current person
+first name {person >-- person}   # first name of the person's manager
+first name {person --< person}   # list of first names of all persons managed by the current person
 ```
 
 ### 2.3 Simplifications
@@ -134,8 +132,8 @@ The explicit route may be written in a shorter form:
 So all of these are equivalent:
 
 ```
-$order.get('person.first name {order [Person] >-- person}')
-$order.get('first name {order > person}')
+person.first name {order [Person] >-- person}
+first name {order > person}
 ```
 
 ---
@@ -153,8 +151,9 @@ function(simple_data_field_identifier)
 This is especially useful to turn the list returned by a connected class into a single value:
 
 ```
-$person.get('first(order.order date)')
-$person.get('first(order.order date {person --< order[Person]})')
+first(order.order date)
+first(order.order date {person --< order[Person]})
+sum(order line.quantity {person --< order[Person] | order --< order line[Order]})
 ```
 
 Allowed functions:
@@ -178,24 +177,22 @@ Allowed functions:
 A function can also be applied to **one segment** of an explicit route, by placing it around that segment:
 
 ```
-$person.get('organization.name{first(person --< person) | person --< person-organization | person-organization >-- organization}')
+organization.name{first(person --< person) | person --< person-organization | person-organization >-- organization}
 ```
 
 This applies **first()** only to the first segment. Compare:
 
 ```
-# first() on the whole route: name of the first organization, related to the first managed person
-$person.get('first(organization.name{person --< person | person --< person-organization | person-organization >-- organization})')
+# first() on the whole route: the first organization, related to the first managed person
+first(organization.name{person --< person | person --< person-organization | person-organization >-- organization})
 
-# first() on the second segment: organizations of all managed persons, then first connected person-organization records
-$person.get('organization.name{person --< person | first(person --< person-organization) | person-organization >-- organization}')
+# first() on the second segment: first connected person-organization record of all managed persons
+organization.name{person --< person | first(person --< person-organization) | person-organization >-- organization}
 ```
 
 ---
 
 ## Reference — compact grammar
-
-Simplified from Appendix A of the source document:
 
 ```
 data_field_identifier       := function "(" simple_data_field_identifier ")"
